@@ -9,12 +9,14 @@ import {
   FiCheckCircle,
   FiXCircle,
   FiArrowRight,
+  FiCreditCard,
 } from "react-icons/fi";
 import {
   calculateFrontendBookingPrice,
   normalizeWorkspacePricing,
 } from "../../utils/pricingCalculator";
 import { getImageUrl } from "../../utils/imageHelper";
+import { initiateRazorpayPayment } from "../../utils/razorpayHelper";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -82,6 +84,50 @@ export default function MyBookings() {
   const [cancellingId, setCancellingId] = useState(null);
   const [cancellingInProgress, setCancellingInProgress] = useState(false);
   const [actionMessage, setActionMessage] = useState({ text: "", type: "" });
+  const [payingBookingId, setPayingBookingId] = useState(null);
+
+  const handlePayNow = async (booking) => {
+    try {
+      setPayingBookingId(booking._id);
+      setActionMessage({ text: "", type: "" });
+
+      await initiateRazorpayPayment({
+        bookingId: booking._id,
+        onSuccess: (verifyData) => {
+          setBookings((prev) =>
+            prev.map((b) =>
+              b._id === booking._id ? verifyData.booking || { ...b, paymentStatus: "paid", status: "confirmed" } : b
+            )
+          );
+          setActionMessage({
+            text: `Payment successful for #${booking.bookingReference}!`,
+            type: "success",
+          });
+          setPayingBookingId(null);
+        },
+        onFailure: (errMsg) => {
+          setActionMessage({
+            text: errMsg || "Payment failed. Please try again.",
+            type: "error",
+          });
+          setPayingBookingId(null);
+        },
+        onDismiss: (dismissMsg) => {
+          setActionMessage({
+            text: dismissMsg || "Payment window closed.",
+            type: "error",
+          });
+          setPayingBookingId(null);
+        },
+      });
+    } catch (err) {
+      setActionMessage({
+        text: err.message || "Unable to start Razorpay payment.",
+        type: "error",
+      });
+      setPayingBookingId(null);
+    }
+  };
 
   // Reschedule state
   const [reschedulingBooking, setReschedulingBooking] = useState(null);
@@ -543,10 +589,16 @@ export default function MyBookings() {
                 </div>
 
                 {/* Footer Pricing & Actions */}
-                <div className="border-t border-border bg-slate-50/50 p-4 flex items-center justify-between gap-3">
+                <div className="border-t border-border bg-slate-50/50 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-[11px] text-text-secondary uppercase tracking-wider font-semibold">
-                      Total Due at Venue
+                      {booking.paymentStatus === "paid" ? (
+                        <span className="text-emerald-700">Paid Online</span>
+                      ) : booking.paymentStatus === "failed" ? (
+                        <span className="text-rose-600">Payment Failed</span>
+                      ) : (
+                        "Total Due"
+                      )}
                     </p>
                     <p className="text-base font-bold text-text-primary">
                       {formatPrice(
@@ -556,7 +608,34 @@ export default function MyBookings() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canCancel &&
+                      booking.paymentStatus !== "paid" &&
+                      (booking.pricing?.totalAmount ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          disabled={payingBookingId === booking._id}
+                          onClick={() => handlePayNow(booking)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover transition disabled:opacity-50"
+                        >
+                          <FiCreditCard className="size-3.5" />
+                          {payingBookingId === booking._id
+                            ? "Opening..."
+                            : booking.paymentStatus === "failed"
+                              ? "Retry Pay"
+                              : "Pay Now"}
+                        </button>
+                      )}
+
+                    {booking.paymentStatus === "paid" && (
+                      <Link
+                        to="/customer/payments"
+                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
+                      >
+                        Receipt
+                      </Link>
+                    )}
+
                     {canCancel && (
                       <>
                         <button

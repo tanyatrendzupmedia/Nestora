@@ -10,6 +10,7 @@ import availabilityRoutes from "./routes/availabilityRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
 import { seedInitialCoupons } from "./controllers/couponController.js";
 import { autoSeedAdmin } from "./scripts/seedAdmin.js";
 import { UPLOAD_ROOT } from "./utils/imageStorage.js";
@@ -65,6 +66,7 @@ app.use("/api/availability", availabilityRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/payments", paymentRoutes);
 
 // ----------------------------------
 // HEALTH CHECK

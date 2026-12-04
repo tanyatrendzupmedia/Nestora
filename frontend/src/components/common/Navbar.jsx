@@ -10,6 +10,7 @@ import {
   FiMenu,
   FiX,
   FiLayers,
+  FiCreditCard,
 } from "react-icons/fi";
 
 const links = [
@@ -32,6 +33,7 @@ export default function Navbar() {
 
   const isCustomer = isAuthenticated && user?.role === "customer";
   const isBookingsActive = location.pathname.startsWith("/customer/bookings");
+  const isPaymentsActive = location.pathname.startsWith("/customer/payments");
   const isProfileActive = location.pathname.startsWith("/customer/profile");
 
   return (
@@ -77,6 +79,18 @@ export default function Navbar() {
               >
                 <FiCalendar className="size-3.5" />
                 <span>My Bookings</span>
+              </Link>
+
+              <Link
+                to="/customer/payments"
+                className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-colors ${
+                  isPaymentsActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-text-secondary hover:text-primary hover:bg-slate-100"
+                }`}
+              >
+                <FiCreditCard className="size-3.5" />
+                <span>Payments</span>
               </Link>
 
               <Link
@@ -194,6 +208,15 @@ export default function Navbar() {
               >
                 <FiCalendar className="size-4" />
                 <span>My Bookings</span>
+              </Link>
+
+              <Link
+                to="/customer/payments"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 text-sm font-semibold text-text-primary py-1.5"
+              >
+                <FiCreditCard className="size-4" />
+                <span>Payment History</span>
               </Link>
 
               <Link

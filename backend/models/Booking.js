@@ -134,8 +134,36 @@ const bookingSchema = new mongoose.Schema(
 
     paymentStatus: {
       type: String,
-      enum: ["unpaid", "paid"],
+      enum: ["unpaid", "pending", "paid", "failed", "refunded"],
       default: "unpaid",
+    },
+
+    paymentMethod: {
+      type: String,
+      enum: ["online", "venue", null],
+      default: null,
+    },
+
+    razorpayOrderId: {
+      type: String,
+      default: null,
+      index: true,
+    },
+
+    razorpayPaymentId: {
+      type: String,
+      default: null,
+    },
+
+    paidAt: {
+      type: Date,
+      default: null,
+    },
+
+    latestPaymentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Payment",
+      default: null,
     },
 
     specialRequests: {

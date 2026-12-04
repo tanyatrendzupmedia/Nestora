@@ -23,6 +23,7 @@ import {
   FiMaximize2,
   FiChevronLeft,
   FiChevronRight,
+  FiCreditCard,
 } from "react-icons/fi";
 import {
   calculateFrontendBookingPrice,
@@ -32,6 +33,7 @@ import {
   formatPrice,
 } from "../../utils/pricingCalculator";
 import { getImageUrl } from "../../utils/imageHelper";
+import { initiateRazorpayPayment } from "../../utils/razorpayHelper";
 
 /* ----------------------------------
    API CONFIGURATION
@@ -479,6 +481,8 @@ const WorkspaceDetails = () => {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const [paymentOption, setPaymentOption] = useState("online");
+  const [pendingBooking, setPendingBooking] = useState(null);
 
   /* ----------------------------------
      COUPON DISCOUNT STATES
@@ -827,6 +831,8 @@ const WorkspaceDetails = () => {
     // Open confirmation modal
     setBookingError("");
     setConfirmedBooking(null);
+    setPendingBooking(null);
+    setPaymentOption("online");
     setShowBookingModal(true);
   };
 
@@ -839,36 +845,65 @@ const WorkspaceDetails = () => {
       setBookingLoading(true);
       setBookingError("");
 
-      const response = await fetch(`${API_BASE_URL}/api/bookings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          workspaceId: workspace._id,
-          bookingDate: date,
-          bookingType,
-          startTime: bookingType === "hourly" ? startTime : undefined,
-          duration: bookingType === "hourly" ? Number(duration) : undefined,
-          guests: Number(guests),
-          specialRequests,
-          couponCode: appliedCoupon ? appliedCoupon.code : undefined,
-        }),
-      });
+      let targetBooking = pendingBooking;
 
-      const data = await response.json();
+      if (!targetBooking) {
+        const response = await fetch(`${API_BASE_URL}/api/bookings`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            workspaceId: workspace._id,
+            bookingDate: date,
+            bookingType,
+            startTime: bookingType === "hourly" ? startTime : undefined,
+            duration: bookingType === "hourly" ? Number(duration) : undefined,
+            guests: Number(guests),
+            specialRequests,
+            couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+          }),
+        });
 
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to confirm your booking.");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to confirm your booking.");
+        }
+
+        targetBooking = data.booking;
       }
 
-      setConfirmedBooking(data.booking);
+      if (paymentOption === "venue" || (targetBooking?.pricing?.totalAmount ?? 0) <= 0) {
+        setConfirmedBooking(targetBooking);
+        setPendingBooking(null);
+        setBookingLoading(false);
+        return;
+      }
+
+      setPendingBooking(targetBooking);
+
+      await initiateRazorpayPayment({
+        bookingId: targetBooking._id,
+        onSuccess: (verifyData) => {
+          setConfirmedBooking(verifyData.booking || targetBooking);
+          setPendingBooking(null);
+          setBookingLoading(false);
+        },
+        onFailure: (errMsg) => {
+          setBookingError(errMsg || "Payment failed. Please retry.");
+          setBookingLoading(false);
+        },
+        onDismiss: (dismissMsg) => {
+          setBookingError(dismissMsg || "Payment cancelled. You can retry payment.");
+          setBookingLoading(false);
+        },
+      });
     } catch (err) {
       console.error("Booking error:", err);
       setBookingError(
         err.message ||
           "Slot conflict detected or unable to confirm booking. Please choose another time slot."
       );
-    } finally {
       setBookingLoading(false);
     }
   };
@@ -1602,18 +1637,42 @@ const WorkspaceDetails = () => {
                   </p>
                 </div>
 
-                {/* Important Offline Payment Reminder Box */}
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-left leading-relaxed">
-                  <p className="font-bold flex items-center gap-1.5 mb-1">
-                    <span>💵</span>
-                    <span>Offline Payment Notice</span>
-                  </p>
-                  <p>
-                    Please remember that online payment is not taken. You have to
-                    pay <strong>{formatPrice(calculatedTotal, currency)}</strong>{" "}
-                    offline directly to the workspace owner upon arrival at the venue via UPI, Card, or Cash.
-                  </p>
-                </div>
+                {/* Payment Status Notice Box */}
+                {confirmedBooking.paymentStatus === "paid" ? (
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs text-left leading-relaxed">
+                    <p className="font-bold flex items-center gap-1.5 mb-1">
+                      <FiCreditCard className="size-4 text-emerald-600 shrink-0" />
+                      <span>Online Payment Successful</span>
+                    </p>
+                    <p>
+                      Paid{" "}
+                      <strong>
+                        {formatPrice(
+                          confirmedBooking.pricing?.totalAmount ?? calculatedTotal,
+                          currency
+                        )}
+                      </strong>{" "}
+                      online via Razorpay.
+                    </p>
+                    {confirmedBooking.razorpayPaymentId && (
+                      <p className="mt-1 font-mono text-[11px] text-emerald-800">
+                        Payment ID: {confirmedBooking.razorpayPaymentId}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-left leading-relaxed">
+                    <p className="font-bold flex items-center gap-1.5 mb-1">
+                      <span>💵</span>
+                      <span>Offline Payment Notice</span>
+                    </p>
+                    <p>
+                      Please remember that online payment is not taken. You have to
+                      pay <strong>{formatPrice(calculatedTotal, currency)}</strong>{" "}
+                      offline directly to the workspace owner upon arrival at the venue via UPI, Card, or Cash.
+                    </p>
+                  </div>
+                )}
 
                 {/* Actions */}
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
@@ -1623,6 +1682,14 @@ const WorkspaceDetails = () => {
                   >
                     View in My Bookings
                   </Link>
+                  {confirmedBooking.paymentStatus === "paid" && (
+                    <Link
+                      to="/customer/payments"
+                      className="flex-1 py-3 px-4 rounded-lg border border-primary/30 bg-primary/5 text-primary text-xs sm:text-sm font-semibold hover:bg-primary/10 transition text-center"
+                    >
+                      Payment Receipt
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1713,7 +1780,11 @@ const WorkspaceDetails = () => {
                     </div>
                   )}
                   <div className="flex justify-between pt-2 border-t border-border font-bold text-sm">
-                    <span className="text-text-primary">Total to Pay at Venue:</span>
+                    <span className="text-text-primary">
+                      {paymentOption === "online"
+                        ? "Total Payable Now:"
+                        : "Total to Pay at Venue:"}
+                    </span>
                     <span className="text-primary">
                       {formatPrice(
                         Math.max(0, (calculatedTotal || 0) - couponDiscount),
@@ -1723,18 +1794,68 @@ const WorkspaceDetails = () => {
                   </div>
                 </div>
 
-                {/* Prominent Offline Payment Notice */}
-                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs leading-relaxed">
-                  <p className="font-semibold flex items-center gap-1.5 mb-0.5">
-                    <FiInfo className="size-4 text-primary shrink-0" />
-                    <span>Pay Offline to Workspace Owner</span>
+                {/* Payment Method Selector */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-text-primary">
+                    Select Payment Method
                   </p>
-                  <p className="text-blue-800">
-                    Online payment is not collected on NESTORA. You will pay
-                    directly to the workspace owner upon arrival at the venue.
-                    Booking details will be sent immediately to the owner.
-                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(pendingBooking) || bookingLoading}
+                      onClick={() => setPaymentOption("online")}
+                      className={`text-left p-3 rounded-xl border text-xs transition ${
+                        paymentOption === "online"
+                          ? "border-primary bg-primary/5 ring-1 ring-primary"
+                          : "border-border bg-surface hover:bg-slate-50"
+                      } disabled:opacity-70`}
+                    >
+                      <div className="flex items-center justify-between font-semibold text-text-primary mb-0.5">
+                        <span className="flex items-center gap-1.5">
+                          <FiCreditCard className="size-3.5 text-primary" />
+                          Pay Online
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">
+                          Instant
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-text-secondary">
+                        UPI, Debit/Credit Card, NetBanking via Razorpay
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(pendingBooking) || bookingLoading}
+                      onClick={() => setPaymentOption("venue")}
+                      className={`text-left p-3 rounded-xl border text-xs transition ${
+                        paymentOption === "venue"
+                          ? "border-primary bg-primary/5 ring-1 ring-primary"
+                          : "border-border bg-surface hover:bg-slate-50"
+                      } disabled:opacity-70`}
+                    >
+                      <div className="font-semibold text-text-primary mb-0.5">
+                        Pay at Venue
+                      </div>
+                      <p className="text-[11px] text-text-secondary">
+                        Pay offline directly to owner upon arrival
+                      </p>
+                    </button>
+                  </div>
                 </div>
+
+                {paymentOption === "venue" && (
+                  <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs leading-relaxed">
+                    <p className="font-semibold flex items-center gap-1.5 mb-0.5">
+                      <FiInfo className="size-4 text-primary shrink-0" />
+                      <span>Pay Offline to Workspace Owner</span>
+                    </p>
+                    <p className="text-blue-800">
+                      You will pay directly to the workspace owner upon arrival at the venue.
+                      Booking details will be sent immediately to the owner.
+                    </p>
+                  </div>
+                )}
 
                 {/* Special Requests */}
                 <div>
@@ -1771,7 +1892,15 @@ const WorkspaceDetails = () => {
                     onClick={handleConfirmReservation}
                     className="px-5 py-2.5 rounded-lg bg-primary text-xs font-semibold text-white hover:bg-primary-hover shadow-xs transition disabled:opacity-50"
                   >
-                    {bookingLoading ? "Confirming..." : "Confirm"}
+                    {bookingLoading
+                      ? paymentOption === "online"
+                        ? "Processing Payment..."
+                        : "Confirming..."
+                      : pendingBooking
+                        ? "Retry Payment"
+                        : paymentOption === "online"
+                          ? "Pay & Confirm"
+                          : "Confirm"}
                   </button>
                 </div>
               </div>
