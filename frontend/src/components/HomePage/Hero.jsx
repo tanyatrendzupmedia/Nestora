@@ -23,8 +23,17 @@ export default function Hero() {
   function handleSearch(event) {
     event.preventDefault();
 
+    const params = new URLSearchParams({
+      location,
+      type: workspaceType,
+      date,
+      time,
+      duration,
+      guests,
+    });
     const params = new URLSearchParams();
 
+    window.location.href = `/workspaces?${params.toString()}`;
     if (location.trim()) {
       params.set("location", location.trim());
     }
@@ -115,6 +124,7 @@ export default function Hero() {
                 onChange={(event) => setLocation(event.target.value)}
                 placeholder="City or neighbourhood"
                 className="w-full min-w-0 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-secondary"
+                required
               />
             </label>
 
@@ -128,6 +138,7 @@ export default function Hero() {
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
                 className="w-full min-w-0 bg-transparent text-sm text-text-secondary outline-none"
+                required
               />
             </label>
 
@@ -141,6 +152,7 @@ export default function Hero() {
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
                 className="w-full min-w-0 bg-transparent text-sm text-text-secondary outline-none"
+                required
               />
             </label>
 
