@@ -23,17 +23,8 @@ export default function Hero() {
   function handleSearch(event) {
     event.preventDefault();
 
-    const params = new URLSearchParams({
-      location,
-      type: workspaceType,
-      date,
-      time,
-      duration,
-      guests,
-    });
     const params = new URLSearchParams();
 
-    window.location.href = `/workspaces?${params.toString()}`;
     if (location.trim()) {
       params.set("location", location.trim());
     }
